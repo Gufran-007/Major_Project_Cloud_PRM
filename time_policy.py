@@ -29,7 +29,14 @@ REPEATS = 5
 
 
 def main():
-    cfg = Config.load("config/default.yaml")
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="config/default.yaml",
+                    help="which experiment to time; MUST match the run whose "
+                         "table the numbers go into")
+    args = ap.parse_args()
+    cfg = Config.load(args.config)
+    print(f"timing the configuration in {args.config}")
     machines = data_mod.load_dataset(cfg)
     name, mdf = next(iter(machines.items()))
     X, y, _ = feat_mod.build_features(mdf, cfg)

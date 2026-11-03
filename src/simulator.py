@@ -226,18 +226,29 @@ def compare_calibrated(demand_val: np.ndarray, fc_val: Optional[np.ndarray],
     rows = []
     for delay in delays:
         # --- predictive: tune the margin multiplier k --------------------
-        k_grid = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0]
+        # Widened after the Bitbrains run. The original grid stopped at 3.0,
+        # which was ample for synthetic residuals but binds on real traces:
+        # k was selected at the ceiling for three of the four delays and the
+        # predictive policy missed the 5% target by almost four points. A grid
+        # that binds silently turns a calibrated comparison back into a
+        # comparison of two arbitrary operating points.
+        k_grid = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0,
+                  3.5, 4.0, 5.0, 6.0, 8.0, 10.0]
         k = calibrate(demand_val, fc_val,
                       lambda p: PredictiveMarginPolicy(residual_window=residual_window, k=p),
                       k_grid, target_violation_pct, delay)
         res_p = replay(demand_test, PredictiveMarginPolicy(residual_window=residual_window, k=k),
                        forecasts=fc_test, provisioning_delay=delay)
+        if k == max(k_grid):
+            print(f"    [calibrate] WARNING delay {delay}: k selected at the top "
+                  f"of the grid ({k}). The grid is binding - widen it before "
+                  f"trusting this row.")
         rows.append({"provisioning_delay": delay, "policy": "predictive",
                      "calibrated_param": f"k={k}",
                      **{kk: round(vv, 4) for kk, vv in res_p.metrics.items()}})
 
         # --- reactive: tune the scale-up threshold ------------------------
-        up_grid = [0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90]
+        up_grid = [0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95]
         init = float(np.mean(demand_val[:20])) if len(demand_val) >= 20 else float(np.mean(demand_val))
         up = calibrate(demand_val, None,
                        lambda p: ReactiveThresholdPolicy(scale_up_at=p, initial=init),
@@ -245,6 +256,9 @@ def compare_calibrated(demand_val: np.ndarray, fc_val: Optional[np.ndarray],
         init_t = float(np.mean(demand_test[:20]))
         res_r = replay(demand_test, ReactiveThresholdPolicy(scale_up_at=up, initial=init_t),
                        forecasts=None, provisioning_delay=delay)
+        if up == max(up_grid):
+            print(f"    [calibrate] WARNING delay {delay}: scale_up_at selected at "
+                  f"the top of the grid ({up}). The grid is binding.")
         rows.append({"provisioning_delay": delay, "policy": "reactive",
                      "calibrated_param": f"scale_up_at={up}",
                      **{kk: round(vv, 4) for kk, vv in res_r.metrics.items()}})

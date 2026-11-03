@@ -24,6 +24,18 @@ class Config:
     data_dir: str = "data/bitbrains/fastStorage"   # folder of per-VM CSV files
     use_synthetic: bool = True        # True = generate fake data, ignore data_dir
     n_machines: int = 12              # how many VMs to load (keep small while testing)
+    select_busiest: bool = False      # True = rank candidate VMs by mean demand and keep
+                                      # the busiest n_machines, instead of taking whatever
+                                      # the filenames happen to sort to. Most VMs in a real
+                                      # trace archive are idle; a resource-management study
+                                      # run on idle machines measures nothing.
+    scan_limit: int = 250             # how many files to read when ranking by activity
+    min_active_pct: float = 1.0       # an interval counts as "active" if the target exceeds
+                                      # this value, in the target's own units
+    min_active_share: float = 0.10    # drop machines active in fewer than this share of
+                                      # their intervals
+    clip_sigma: float = 10.0          # scaled features are clipped to this many training
+                                      # standard deviations (see src/splits.py)
     resample_rule: str = "5min"       # the uniform grid every series is put onto
     max_gap_intervals: int = 6        # gaps longer than this are FLAGGED, not filled
     target: str = "cpu_usage_pct"     # the column we are forecasting

@@ -48,7 +48,7 @@ def run(cfg: Config) -> Dict[str, pd.DataFrame]:
             continue
 
         raw_split = chronological_split(X, y, cfg)
-        scaled_split = scale(raw_split)
+        scaled_split = scale(raw_split, getattr(cfg, 'clip_sigma', 10.0))
         print(f"\n[{mname}] {raw_split.sizes()}  features={X.shape[1]}")
 
         built = models_mod.build(cfg.models)
@@ -99,6 +99,18 @@ def run(cfg: Config) -> Dict[str, pd.DataFrame]:
     summary.columns = ["_".join(c) for c in summary.columns]
     summary = summary.reset_index().sort_values("MAE_mean")
 
+    # Pooled skill, computed from the pooled MAEs rather than by averaging the
+    # per-machine ratios. WHY BOTH ARE REPORTED: on one Bitbrains machine the
+    # naive MAE is near zero, so its per-machine skill ratio is enormous and
+    # negative and it swamps the mean. The averaged column then said gradient
+    # boosting was 49.8% WORSE than naive in the same row that showed its MAE
+    # 23% BETTER. A mean of ratios is not the ratio of means; quote the pooled
+    # figure and keep the averaged one only as a spread.
+    nv = summary.loc[summary["model"] == "naive", "MAE_mean"]
+    if len(nv):
+        base = float(nv.iloc[0])
+        summary["skill_pooled_pct"] = ((1 - summary["MAE_mean"] / base) * 100).round(2)
+
     # ---- predictability segments -----------------------------------------
     # Split machines by how well the naive baseline does on them. "Hard"
     # machines are where a learned model has room to help - and where it may
@@ -145,7 +157,7 @@ def run_policy_comparison(cfg: Config) -> pd.DataFrame:
         if len(X) < 300:
             continue
         raw = chronological_split(X, y, cfg)
-        scaled = scale(raw)
+        scaled = scale(raw, getattr(cfg, 'clip_sigma', 10.0))
 
         # Pick the forecaster named in the config; fall back to gradient boosting.
         key = cfg.policy_model if cfg.policy_model in models_mod.REGISTRY else "hgb"

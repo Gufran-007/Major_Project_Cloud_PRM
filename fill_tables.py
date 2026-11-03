@@ -360,7 +360,8 @@ def table8_and_9(main: Path):
     s = s.sort_values("_o")
 
     rows8 = [[PRETTY_MODEL.get(r.model, r.model), fmt(r.MAE_mean, 4),
-              fmt(getattr(r, "skill_vs_naive_pct_mean", float("nan"))),
+              fmt(getattr(r, "skill_pooled_pct",
+                          getattr(r, "skill_vs_naive_pct_mean", float("nan")))),
               fmt(r.sla_violation_pct_mean), fmt(r.mean_utilisation_pct_mean)]
              for r in s.itertuples()]
     table("Table 8 - One fixed policy, different forecasters driving it",

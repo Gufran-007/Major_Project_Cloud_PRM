@@ -1,0 +1,9 @@
+segment,model,MAE,RMSE,under_rate_pct,sla_violation_pct,mean_utilisation_pct
+predictable,hgb,0.4319,0.6973,38.5145,11.892,90.0107
+predictable,naive,0.2419,0.5186,43.669,12.5299,94.8888
+predictable,ridge,0.4273,0.7086,40.5431,14.3468,90.8521
+predictable,seasonal_naive,0.8304,1.461,49.308,17.7891,86.2994
+volatile,hgb,1.5296,3.0181,37.098,11.2122,83.3577
+volatile,naive,2.3052,4.6317,47.5038,12.5474,74.1681
+volatile,ridge,1.5542,2.9652,47.2415,12.3736,81.1795
+volatile,seasonal_naive,3.6153,6.464,47.9781,15.8087,64.3428

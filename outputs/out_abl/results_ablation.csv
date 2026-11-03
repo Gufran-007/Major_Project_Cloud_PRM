@@ -1,0 +1,6 @@
+dropped_group,MAE,RMSE,n_features
+roll,1.9429,2.7997,35.0
+cross,1.9903,2.8403,69.0
+none (full set),1.9936,2.84,71.0
+cal,2.0068,2.8652,66.0
+lag,2.081,2.9336,43.0

@@ -91,6 +91,43 @@ def clean_and_resample(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     return out
 
 
+def _rank_by_activity(files, cfg) -> list:
+    """Pick the busiest machines rather than the first ones alphabetically.
+
+    Most virtual machines in a public trace archive sit close to idle. Taking
+    whatever the filenames sort to gives a sample dominated by machines that
+    never consume anything, on which every forecaster scores near-zero error and
+    no allocation policy is ever exercised. Ranking by mean demand and keeping
+    the busiest is a selection criterion that can be stated and defended;
+    lexicographic filename order is not one.
+    """
+    scores = []
+    for f in files[: cfg.scan_limit]:
+        try:
+            df = pd.read_csv(f, sep=";", usecols=lambda c: "CPU usage [%]" in c)
+            v = pd.to_numeric(df[df.columns[0]], errors="coerce").dropna()
+            if len(v) < 500:
+                continue
+            share = float((v > cfg.min_active_pct).mean())
+            if share < cfg.min_active_share:
+                continue
+            scores.append((float(v.mean()), share, f.name, f))
+        except Exception:
+            continue
+    scores.sort(reverse=True)
+    chosen = [t[3] for t in scores[: cfg.n_machines]]
+    print(f"[data] scanned {min(len(files), cfg.scan_limit)} files; {len(scores)} passed "
+          f"the activity filter (above {cfg.min_active_pct}% in at least "
+          f"{cfg.min_active_share:.0%} of intervals); keeping the busiest {len(chosen)}")
+    for mean_v, share, name, _ in scores[: cfg.n_machines]:
+        print(f"       {name:12s} mean {mean_v:7.3f}%   active {share:6.1%}")
+    if not chosen:
+        raise RuntimeError(
+            "No machine passed the activity filter. Lower min_active_share or "
+            "min_active_pct, or raise scan_limit.")
+    return chosen
+
+
 def load_dataset(cfg: Config) -> Dict[str, pd.DataFrame]:
     """Load every machine, cleaned and resampled, keyed by machine id."""
     if cfg.use_synthetic:
@@ -105,9 +142,13 @@ def load_dataset(cfg: Config) -> Dict[str, pd.DataFrame]:
                 "http://gwa.ewi.tudelft.nl/datasets/gwa-t-12-bitbrains and point "
                 "data_dir at the fastStorage folder, or set use_synthetic: true."
             )
-        files = sorted(folder.glob("*.csv"))[: cfg.n_machines]
-        if not files:
+        all_files = sorted(folder.glob("*.csv"))
+        if not all_files:
             raise FileNotFoundError(f"No .csv files inside {folder}")
+        if getattr(cfg, "select_busiest", False):
+            files = _rank_by_activity(all_files, cfg)
+        else:
+            files = all_files[: cfg.n_machines]
         print(f"[data] loading {len(files)} Bitbrains traces from {folder}")
         raw = {f.stem: _load_bitbrains_file(f) for f in files}
 
