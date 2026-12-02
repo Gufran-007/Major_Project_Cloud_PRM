@@ -1,20 +1,3 @@
-"""
-Experiment orchestration - the file that produces your results tables.
-
-WHAT IT DOES, IN ORDER
-----------------------
- 1. load + clean every machine                       (data.py)
- 2. build the supervised feature table per machine    (features.py)
- 3. split chronologically, scale on train only        (splits.py)
- 4. fit every model behind the common interface       (models.py)
- 5. score them, split by over/under-prediction        (metrics.py)
- 6. replay the forecasts through the margin allocator (residuals.py)
- 7. write CSVs you can paste straight into the report
-
-The per-machine loop matters: Phase-II Section 2.6 committed to reporting per
-machine SEGMENT rather than pooled, because machines differ enormously in
-predictability and a single pooled average hides that completely.
-"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -63,8 +46,6 @@ def run(cfg: Config) -> Dict[str, pd.DataFrame]:
             if key == "naive":
                 naive_mae = m["MAE"]
 
-            # Operational outcome, not just forecast error. This is the number
-            # the project actually cares about.
             alloc = resid_mod.simulate_allocation(
                 sp.y_test.to_numpy(), pred,
                 window=cfg.residual_window, k=cfg.margin_k)
@@ -81,7 +62,6 @@ def run(cfg: Config) -> Dict[str, pd.DataFrame]:
                   f"SLA_viol={alloc['sla_violation_pct']:5.1f}%  "
                   f"util={alloc['mean_utilisation_pct']:5.1f}%")
 
-        # skill score needs the naive MAE, so add it after the loop
         if naive_mae:
             for r in rows:
                 if r["machine"] == mname and "skill_vs_naive_pct" not in r:
@@ -92,29 +72,17 @@ def run(cfg: Config) -> Dict[str, pd.DataFrame]:
     if per_machine.empty:
         raise RuntimeError("No results produced - check the data path and config.")
 
-    # ---- pooled summary across machines (mean +/- std) --------------------
     num = per_machine.select_dtypes("number").columns
     summary = (per_machine.groupby("model")[list(num)]
                .agg(["mean", "std"]).round(4))
     summary.columns = ["_".join(c) for c in summary.columns]
     summary = summary.reset_index().sort_values("MAE_mean")
 
-    # Pooled skill, computed from the pooled MAEs rather than by averaging the
-    # per-machine ratios. WHY BOTH ARE REPORTED: on one Bitbrains machine the
-    # naive MAE is near zero, so its per-machine skill ratio is enormous and
-    # negative and it swamps the mean. The averaged column then said gradient
-    # boosting was 49.8% WORSE than naive in the same row that showed its MAE
-    # 23% BETTER. A mean of ratios is not the ratio of means; quote the pooled
-    # figure and keep the averaged one only as a spread.
     nv = summary.loc[summary["model"] == "naive", "MAE_mean"]
     if len(nv):
         base = float(nv.iloc[0])
         summary["skill_pooled_pct"] = ((1 - summary["MAE_mean"] / base) * 100).round(2)
 
-    # ---- predictability segments -----------------------------------------
-    # Split machines by how well the naive baseline does on them. "Hard"
-    # machines are where a learned model has room to help - and where it may
-    # fail. Reporting the split is more informative than one average.
     nv = per_machine[per_machine["model"] == "naive"][["machine", "MAE"]]
     if not nv.empty:
         cut = nv["MAE"].median()
@@ -139,17 +107,7 @@ def run(cfg: Config) -> Dict[str, pd.DataFrame]:
 
 
 def run_policy_comparison(cfg: Config) -> pd.DataFrame:
-    """PHASE-III MEASUREMENT: predictive vs reactive allocation.
 
-    For each machine we take the best available forecaster, produce forecasts
-    over the test span, then replay that span twice - once through the reactive
-    threshold controller and once through the predictive margin policy - at
-    several provisioning delays.
-
-    Both policies see the SAME trace and are charged the SAME delay. That is
-    what makes the difference attributable to the policy rather than to the
-    setup.
-    """
     machines = data_mod.load_dataset(cfg)
     rows = []
     for mname, mdf in machines.items():
@@ -159,7 +117,6 @@ def run_policy_comparison(cfg: Config) -> pd.DataFrame:
         raw = chronological_split(X, y, cfg)
         scaled = scale(raw, getattr(cfg, 'clip_sigma', 10.0))
 
-        # Pick the forecaster named in the config; fall back to gradient boosting.
         key = cfg.policy_model if cfg.policy_model in models_mod.REGISTRY else "hgb"
         built = models_mod.build([key])
         if not built:
@@ -173,9 +130,6 @@ def run_policy_comparison(cfg: Config) -> pd.DataFrame:
         demand_val = sp.y_val.to_numpy()
         demand_test = sp.y_test.to_numpy()
 
-        # Calibrate BOTH policies on validation to the same SLA target, then
-        # evaluate on test. Without this the comparison is between two
-        # arbitrary points on a trade-off curve rather than between policies.
         for r in sim_mod.compare_calibrated(
                 demand_val, fc_val, demand_test, fc_test,
                 delays=tuple(cfg.provisioning_delays),
@@ -200,11 +154,7 @@ def run_policy_comparison(cfg: Config) -> pd.DataFrame:
 
 
 def run_ablation(cfg: Config) -> pd.DataFrame:
-    """Drop each feature group in turn and see what the model loses.
 
-    This answers 'do the calendar features actually earn their place?' with
-    evidence instead of assumption. Uses one model (hgb) to keep it cheap.
-    """
     machines = data_mod.load_dataset(cfg)
     rows = []
     for mname, mdf in machines.items():

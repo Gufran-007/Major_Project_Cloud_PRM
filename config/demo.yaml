@@ -1,0 +1,44 @@
+# DEMO RUN — safe to run live in front of examiners.
+# Identical to bitbrains.yaml except: fewer machines, no ARIMA, and it writes
+# to outputs_demo/ so it can never overwrite the real results in outputs_bitbrains/.
+
+# ---- data -------------------------------------------------------------
+use_synthetic: false
+data_dir: "data/bitbrains/fastStorage"
+n_machines: 4                 # 4 instead of 12 — finishes while you talk
+resample_rule: "5min"
+max_gap_intervals: 6
+target: "cpu_usage_pct"
+
+# ---- features ---------------------------------------------------------
+lags: [0, 1, 2, 3, 6, 12, 24]
+roll_windows: [6, 12, 48]
+use_calendar: true
+use_cross_resource: true
+horizon: 1
+
+# ---- splitting --------------------------------------------------------
+train_frac: 0.60
+val_frac: 0.20
+
+# ---- models -----------------------------------------------------------
+models: ["naive", "ridge", "hgb"]   # ARIMA dropped: it is the slow one
+
+select_busiest: true
+scan_limit: 60                # 60 instead of 250 — the scan is the other slow part
+min_active_pct: 1.0
+min_active_share: 0.25
+clip_sigma: 10.0
+
+# ---- allocation -------------------------------------------------------
+residual_window: 48
+margin_k: 1.5
+policy_model: "hgb"
+provisioning_delays: [0, 1]   # 0 and 1 only, to keep it short
+cost_alpha: 1.0
+cost_beta: 5.0
+target_violation_pct: 5.0
+
+# ---- bookkeeping ------------------------------------------------------
+seed: 42
+output_dir: "outputs_demo"    # <<< separate folder, real results stay untouched

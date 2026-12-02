@@ -1,0 +1,5 @@
+provisioning_delay,policy,sla_violation_pct,mean_utilisation_pct,mean_idle_capacity,unmet_demand_total,energy_proxy_wh,cost_J
+0,predictive,4.4399,80.6739,3.4364,249.3427,6817.9217,3.6583
+0,reactive,2.989,61.2955,9.203,457.7875,7759.4003,9.3524
+1,predictive,4.4109,73.5201,5.5542,316.6393,7166.0093,5.7748
+1,reactive,3.3662,60.6718,9.4966,495.1103,7800.6769,9.665
